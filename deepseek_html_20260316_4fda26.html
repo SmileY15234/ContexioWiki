@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Угадай слово Википедии — только существительные</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg: #f0f2f5;
+            --text: #1e1e2f;
+            --card-bg: white;
+            --border: #bdc3c7;
+            --header-bg: #d5dbdb;
+            --table-header: #34495e;
+            --table-header-text: white;
+            --table-row-border: #ecf0f1;
+            --hot: #27ae60;
+            --warm: #f39c12;
+            --cold: #e74c3c;
+            --button-primary: #3498db;
+            --button-primary-hover: #2980b9;
+            --button-success: #2ecc71;
+            --button-success-hover: #27ae60;
+            --suggestion-bg: rgba(0,0,0,0.05);
+            --suggestion-text: var(--text);
+            --suggestion-hover: rgba(0,0,0,0.1);
+        }
+
+        body.dark {
+            --bg: #1a1a2e;
+            --text: #e0e0e0;
+            --card-bg: #16213e;
+            --border: #0f3460;
+            --header-bg: #0f3460;
+            --table-header: #0f3460;
+            --table-header-text: #e0e0e0;
+            --table-row-border: #1a1a2e;
+            --hot: #2e7d32;
+            --warm: #b76e1e;
+            --cold: #a52828;
+            --button-primary: #0f3460;
+            --button-primary-hover: #1a1a2e;
+            --button-success: #1b5e20;
+            --button-success-hover: #2e7d32;
+            --suggestion-bg: #16213e;
+            --suggestion-text: #e0e0e0;
+            --suggestion-hover: #0f3460;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1000px;
+            margin: 20px auto;
+            padding: 20px;
+            background: var(--bg);
+            color: var(--text);
+            transition: background 0.3s, color 0.3s;
+            position: relative;
+        }
+
+        h1 { text-align: center; }
+
+        .theme-switch {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            cursor: pointer;
+            padding: 5px 10px;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+        }
+
+        .status-bar {
+            background: var(--header-bg);
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+            white-space: pre-wrap;
+        }
+
+        .mode-panel {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .mode-panel button, .mode-panel input {
+            padding: 10px 15px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--card-bg);
+            color: var(--text);
+        }
+        .mode-panel button {
+            background: var(--button-primary);
+            color: white;
+            cursor: pointer;
+        }
+        .mode-panel button:hover { background: var(--button-primary-hover); }
+        .mode-panel button:disabled { background-color: #95a5a6; cursor: not-allowed; }
+        .mode-panel input { flex: 1; min-width: 200px; }
+
+        /* Контейнер для ввода с подсказками */
+        .input-wrapper {
+            position: relative;
+            flex: 1;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--card-bg);
+            color: var(--text);
+            box-sizing: border-box;
+        }
+        .input-group button {
+            padding: 12px 20px;
+            background-color: var(--button-primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .input-group button:hover { background-color: var(--button-primary-hover); }
+        .input-group button:disabled { background-color: #95a5a6; cursor: not-allowed; }
+
+        /* Список подсказок */
+        .suggestions {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 10000;
+            display: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            opacity: 0.95;
+        }
+        .suggestions div {
+            padding: 8px 12px;
+            cursor: pointer;
+            color: var(--text);
+            background: var(--suggestion-bg);
+            border-bottom: 1px solid var(--border);
+        }
+        .suggestions div:hover {
+            background: var(--suggestion-hover);
+        }
+        .suggestions div:last-child { border-bottom: none; }
+
+        .extra-controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .extra-controls button {
+            padding: 10px 15px;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+            color: var(--text);
+        }
+
+        .current-result {
+            background: var(--card-bg);
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            text-align: center;
+            font-size: 1.2em;
+        }
+
+        .history-table {
+            width: 100%;
+            background: var(--card-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-top: 20px;
+        }
+        .history-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .history-table th {
+            background: var(--table-header);
+            color: var(--table-header-text);
+            padding: 12px;
+            text-align: left;
+        }
+        .history-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--table-row-border);
+        }
+        .history-table tr:last-child td { border-bottom: none; }
+
+        .distance-hot { background-color: var(--hot) !important; color: white; }
+        .distance-warm { background-color: var(--warm) !important; color: white; }
+        .distance-cold { background-color: var(--cold) !important; color: white; }
+
+        .error { color: var(--cold); font-weight: bold; }
+        .loading { color: #7f8c8d; font-style: italic; }
+
+        .room-info {
+            background: var(--card-bg);
+            padding: 10px;
+            border-radius: 6px;
+            margin: 10px 0;
+            font-size: 0.9em;
+            word-break: break-all;
+        }
+
+        .debug-console {
+            background: #1e1e1e;
+            color: #0f0;
+            font-family: monospace;
+            padding: 10px;
+            border-radius: 4px;
+            max-height: 150px;
+            overflow-y: auto;
+            margin-top: 10px;
+            font-size: 12px;
+        }
+
+        footer {
+            margin-top: 30px;
+            text-align: center;
+            font-size: 0.8em;
+            color: #7f8c8d;
+        }
+    </style>
+</head>
+<body>
+    <div class="theme-switch" id="themeToggle">🌓 Тёмная тема</div>
+    <h1>🔍 Угадай слово — только существительные</h1>
+
+    <div class="status-bar" id="statusBar">🎮 Загружаем...</div>
+
+    <div class="mode-panel">
+        <button id="singleRandomBtn">🎲 Одиночная случайная</button>
+        <button id="singleCustomBtn">✏️ Загадать своё слово</button>
+        <input type="text" id="customWordInput" placeholder="Введите одно слово (только сущ.)">
+        <button id="hostGameBtn">👑 Создать комнату</button>
+        <input type="text" id="peerIdInput" placeholder="ID комнаты для подключения">
+        <button id="joinGameBtn">🔗 Подключиться</button>
+    </div>
+
+    <div id="roomInfo" class="room-info" style="display: none;"></div>
+    <div id="debugConsole" class="debug-console" style="display: none;"></div>
+
+    <div id="gameArea" style="display: none;">
+        <div class="input-group">
+            <div class="input-wrapper">
+                <input type="text" id="guessInput" placeholder="Введите одно слово (существительное)" autocomplete="off">
+                <div class="suggestions" id="suggestions"></div>
+            </div>
+            <button id="guessBtn">Проверить</button>
+        </div>
+
+        <div class="extra-controls">
+            <button id="hintBtn">💡 Подсказка (в 2 раза ближе последнего)</button>
+            <button id="newGameBtn">🔄 Новая игра (локально)</button>
+        </div>
+
+        <div class="current-result" id="currentResult"></div>
+
+        <div class="history-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Слово</th>
+                        <th>ID страницы</th>
+                        <th>Разница с целью</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody">
+                    <tr><td colspan="3" style="text-align: center; padding: 20px;">Пока нет попыток</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <footer>
+        Только русские существительные. Фильтрация эвристическая. PeerJS v1.5.2.
+    </footer>
+
+    <script>
+        // ---------- Отладка ----------
+        const debugDiv = document.getElementById('debugConsole');
+        function debugLog(...args) {
+            const msg = args.map(arg => 
+                typeof arg === 'object' ? JSON.stringify(arg) : String(arg)
+            ).join(' ');
+            console.log('[DEBUG]', msg);
+            if (debugDiv) {
+                debugDiv.style.display = 'block';
+                debugDiv.innerHTML += `> ${msg}<br>`;
+                debugDiv.scrollTop = debugDiv.scrollHeight;
+            }
+        }
+
+        // ---------- Состояние ----------
+        let targetWord = null, targetId = null;
+        let attempts = [];
+        let isHost = false;
+        let peer = null, conn = null, roomId = null;
+
+        // DOM
+        const themeToggle = document.getElementById('themeToggle');
+        const statusBar = document.getElementById('statusBar');
+        const gameArea = document.getElementById('gameArea');
+        const roomInfoDiv = document.getElementById('roomInfo');
+        const guessInput = document.getElementById('guessInput');
+        const guessBtn = document.getElementById('guessBtn');
+        const currentResult = document.getElementById('currentResult');
+        const historyBody = document.getElementById('historyBody');
+        const hintBtn = document.getElementById('hintBtn');
+        const newGameBtn = document.getElementById('newGameBtn');
+        const singleRandomBtn = document.getElementById('singleRandomBtn');
+        const singleCustomBtn = document.getElementById('singleCustomBtn');
+        const customWordInput = document.getElementById('customWordInput');
+        const hostGameBtn = document.getElementById('hostGameBtn');
+        const joinGameBtn = document.getElementById('joinGameBtn');
+        const peerIdInput = document.getElementById('peerIdInput');
+        const suggestionsDiv = document.getElementById('suggestions');
+
+        // ---------- Тема ----------
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('dark');
+            themeToggle.textContent = document.body.classList.contains('dark') ? '☀️ Светлая тема' : '🌓 Тёмная тема';
+        });
+
+        // ---------- Функции фильтрации (только существительные) ----------
+        function isRussianNoun(word) {
+            if (!word || word.length < 2) return false;
+            
+            // 1. Только кириллица, пробелы и дефисы (для составных)
+            if (!/^[а-яёА-ЯЁ\s\-]+$/.test(word)) {
+                debugLog(`Отфильтровано (не кириллица): ${word}`);
+                return false;
+            }
+
+            // 2. Исключаем имена и фамилии по окончаниям
+            const lowerWord = word.toLowerCase();
+            
+            // Патронимы (отчества)
+            if (/(вич|вна|чна)$/i.test(lowerWord)) {
+                debugLog(`Отфильтровано (отчество): ${word}`);
+                return false;
+            }
+            
+            // Типичные окончания фамилий
+            if (/(ов|ев|ин|ын|ской|цкой|ский|цкий|их|ых)$/i.test(lowerWord) && lowerWord.length > 4) {
+                debugLog(`Отфильтровано (фамилия): ${word}`);
+                return false;
+            }
+            
+            // Женские имена на -а, -я (но оставляем существительные)
+            // Здесь сложно, оставляем эвристику: если слово выглядит как имя и есть в чёрном списке
+            const commonNames = ['анна', 'мария', 'елена', 'ольга', 'татьяна', 'ирина', 'наталья', 'екатерина',
+                'александр', 'сергей', 'дмитрий', 'андрей', 'алексей', 'максим', 'иван', 'павел'];
+            if (commonNames.includes(lowerWord)) {
+                debugLog(`Отфильтровано (известное имя): ${word}`);
+                return false;
+            }
+            
+            // 3. Проверяем первую букву: если внутри слова есть заглавная, это скорее имя
+            if (/[А-ЯЁ].*[А-ЯЁ]/.test(word)) {
+                debugLog(`Отфильтровано (две заглавные): ${word}`);
+                return false;
+            }
+            
+            return true;
+        }
+
+        // Фильтрация массива подсказок
+        function filterSuggestions(suggestions) {
+            return suggestions.filter(s => isRussianNoun(s));
+        }
+
+        // ---------- API функции ----------
+        async function fetchPageId(title) {
+            if (!title.trim()) throw new Error('Введите слово');
+            // Проверяем, что это существительное
+            if (!isRussianNoun(title)) {
+                throw new Error('Можно использовать только русские существительные');
+            }
+            const url = 'https://ru.wikipedia.org/w/api.php?action=query&titles=' + encodeURIComponent(title.trim()) +
+                '&redirects=1&format=json&origin=*';
+            const resp = await fetch(url);
+            if (!resp.ok) throw new Error('Ошибка сети');
+            const data = await resp.json();
+            const pages = data.query.pages;
+            const pageIds = Object.keys(pages);
+            if (pageIds[0] === '-1') throw new Error(`Статья «${title}» не найдена`);
+            return parseInt(pageIds[0]);
+        }
+
+        // Получение случайной ОДНОСЛОВНОЙ статьи + фильтрация по части речи
+        async function fetchRandomOneWordPage() {
+            let attempts = 0;
+            const maxAttempts = 50;
+            while (attempts < maxAttempts) {
+                const url = 'https://ru.wikipedia.org/w/api.php?action=query&list=random&rnnamespace=0&rnlimit=1&format=json&origin=*';
+                const resp = await fetch(url);
+                if (!resp.ok) throw new Error('Не удалось получить случайную статью');
+                const data = await resp.json();
+                const title = data.query.random[0].title;
+                
+                // 1. Должно быть одно слово
+                if (title.includes(' ')) {
+                    attempts++;
+                    continue;
+                }
+                
+                // 2. Проверяем, что это существительное
+                if (!isRussianNoun(title)) {
+                    attempts++;
+                    continue;
+                }
+                
+                // Получаем ID
+                try {
+                    const pageId = await fetchPageId(title);
+                    return { title, pageId };
+                } catch (e) {
+                    attempts++;
+                }
+            }
+            throw new Error('Не удалось найти подходящую статью (слишком много попыток)');
+        }
+
+        // Получение подсказок от Wikipedia OpenSearch с фильтрацией
+        async function fetchSuggestions(prefix) {
+            if (prefix.length < 2) return [];
+            const url = `https://ru.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(prefix)}&limit=10&namespace=0&format=json&origin=*`;
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok) return [];
+                const data = await resp.json();
+                // data[1] — массив названий, фильтруем
+                return filterSuggestions(data[1]);
+            } catch {
+                return [];
+            }
+        }
+
+        // Поиск реальной статьи с ID, близким к целевому (для подсказки)
+        async function findClosestRealArticle(targetId, baseId) {
+            const targetDiff = Math.abs(baseId - targetId);
+            const halfDiff = Math.floor(targetDiff / 2);
+            
+            let bestMatch = null;
+            let bestDiff = Infinity;
+            
+            // Пробуем несколько случайных статей
+            for (let i = 0; i < 20; i++) {
+                try {
+                    const { title, pageId } = await fetchRandomOneWordPage();
+                    const diff = Math.abs(pageId - targetId);
+                    if (diff < bestDiff && diff <= targetDiff) {
+                        bestDiff = diff;
+                        bestMatch = { title, pageId };
+                    }
+                } catch (e) {
+                    // игнорируем
+                }
+            }
+            return bestMatch;
+        }
+
+        // ---------- Игровые функции ----------
+        function getDistanceClass(diff) {
+            if (diff < 50000) return 'distance-hot';
+            if (diff < 200000) return 'distance-warm';
+            return 'distance-cold';
+        }
+
+        function isDuplicateWord(word) {
+            return attempts.some(a => !a.isHint && a.word.toLowerCase() === word.toLowerCase());
+        }
+
+        function renderHistory() {
+            if (!targetId) return;
+            if (attempts.length === 0) {
+                historyBody.innerHTML = '<tr><td colspan="3" style="text-align: center; padding: 20px;">Пока нет попыток</td></tr>';
+                return;
+            }
+            const sorted = [...attempts].sort((a, b) => {
+                const diffA = Math.abs(a.pageId - targetId);
+                const diffB = Math.abs(b.pageId - targetId);
+                return diffA - diffB;
+            });
+            let html = '';
+            sorted.forEach(att => {
+                const diff = Math.abs(att.pageId - targetId);
+                const cls = getDistanceClass(diff);
+                html += `<tr class="${cls}"><td>${att.word}</td><td>${att.pageId}</td><td>${diff.toLocaleString()}</td></tr>`;
+            });
+            historyBody.innerHTML = html;
+        }
+
+        async function addAttempt(word, pageId, isHint = false) {
+            if (!isHint && isDuplicateWord(word)) {
+                currentResult.innerHTML = '<span class="error">⚠️ Это слово уже было в истории</span>';
+                return false;
+            }
+            const attempt = { word, pageId };
+            if (isHint) attempt.isHint = true;
+            attempts.push(attempt);
+            renderHistory();
+
+            if (conn && conn.open) {
+                conn.send({ type: 'attempt', attempt });
+            }
+
+            if (pageId === targetId) {
+                currentResult.innerHTML = `<span style="color: var(--hot); font-weight: bold;">🎉 ПОБЕДА! Вы угадали слово «${targetWord}»!</span>`;
+            } else {
+                const diff = Math.abs(pageId - targetId);
+                let text = diff < 50000 ? '🔥 Очень близко!' : (diff < 200000 ? '👌 Средне' : '❄️ Далеко');
+                currentResult.innerHTML = `<span>${text} Разница ID: <strong>${diff.toLocaleString()}</strong></span>`;
+            }
+            return true;
+        }
+
+        async function setTarget(word, id) {
+            targetWord = word;
+            targetId = id;
+            attempts = [];
+            renderHistory();
+            statusBar.innerHTML = `🎯 Цель: «${targetWord}» (ID: ${targetId})`;
+            gameArea.style.display = 'block';
+            currentResult.innerHTML = '';
+            if (conn && conn.open && isHost) {
+                conn.send({ type: 'target', targetWord, targetId });
+            }
+        }
+
+        function resetGame() {
+            targetWord = null;
+            targetId = null;
+            attempts = [];
+            gameArea.style.display = 'none';
+            statusBar.innerHTML = '🎮 Выберите режим игры';
+            currentResult.innerHTML = '';
+            renderHistory();
+        }
+
+        // ---------- Автоподстановка ----------
+        let suggestionTimeout;
+        guessInput.addEventListener('input', () => {
+            clearTimeout(suggestionTimeout);
+            const query = guessInput.value.trim();
+            if (query.includes(' ') || query.length < 2) {
+                suggestionsDiv.style.display = 'none';
+                return;
+            }
+            suggestionTimeout = setTimeout(async () => {
+                const suggestions = await fetchSuggestions(query);
+                if (suggestions.length > 0) {
+                    suggestionsDiv.innerHTML = suggestions.map(s => `<div>${s}</div>`).join('');
+                    suggestionsDiv.style.display = 'block';
+                } else {
+                    suggestionsDiv.style.display = 'none';
+                }
+            }, 200);
+        });
+
+        suggestionsDiv.addEventListener('click', (e) => {
+            if (e.target.tagName === 'DIV') {
+                guessInput.value = e.target.textContent;
+                suggestionsDiv.style.display = 'none';
+            }
+        });
+
+        guessInput.addEventListener('blur', () => {
+            setTimeout(() => { suggestionsDiv.style.display = 'none'; }, 200);
+        });
+
+        // ---------- Обработчики событий ----------
+        guessBtn.addEventListener('click', async () => {
+            if (!targetId) return;
+            const word = guessInput.value.trim();
+            if (!word) {
+                currentResult.innerHTML = '<span class="error">⚠️ Введите слово</span>';
+                return;
+            }
+            if (word.includes(' ')) {
+                currentResult.innerHTML = '<span class="error">⚠️ Можно вводить только одно слово</span>';
+                return;
+            }
+            if (!isRussianNoun(word)) {
+                currentResult.innerHTML = '<span class="error">⚠️ Только русские существительные</span>';
+                return;
+            }
+            if (isDuplicateWord(word)) {
+                currentResult.innerHTML = '<span class="error">⚠️ Это слово уже было в истории</span>';
+                guessInput.value = '';
+                return;
+            }
+            guessBtn.disabled = true;
+            currentResult.innerHTML = '<span class="loading">⏳ Ищем страницу...</span>';
+            try {
+                const pageId = await fetchPageId(word);
+                await addAttempt(word, pageId);
+                guessInput.value = '';
+            } catch (e) {
+                currentResult.innerHTML = `<span class="error">❌ ${e.message}</span>`;
+            } finally {
+                guessBtn.disabled = false;
+                guessInput.focus();
+            }
+        });
+
+        hintBtn.addEventListener('click', async () => {
+            if (!targetId || attempts.length === 0) {
+                currentResult.innerHTML = '<span class="error">❌ Нет попыток для подсказки</span>';
+                return;
+            }
+            const lastReal = [...attempts].reverse().find(a => !a.isHint);
+            if (!lastReal) {
+                currentResult.innerHTML = '<span class="error">❌ Нет реальных попыток</span>';
+                return;
+            }
+            const lastDiff = Math.abs(lastReal.pageId - targetId);
+            currentResult.innerHTML = '<span class="loading">🔍 Ищем подходящую статью...</span>';
+            const closest = await findClosestRealArticle(targetId, lastReal.pageId);
+            if (closest) {
+                await addAttempt(`🔮 ${closest.title}`, closest.pageId, true);
+            } else {
+                currentResult.innerHTML = '<span class="error">❌ Не удалось найти близкую статью</span>';
+            }
+        });
+
+        // ---------- Одиночная игра ----------
+        singleRandomBtn.addEventListener('click', async () => {
+            resetGame();
+            if (conn) try { conn.close(); } catch(e) {}
+            conn = null;
+            roomInfoDiv.style.display = 'none';
+            statusBar.innerHTML = '🔄 Загружаю случайное слово...';
+            try {
+                const { title, pageId } = await fetchRandomOneWordPage();
+                await setTarget(title, pageId);
+                isHost = false;
+            } catch (e) {
+                statusBar.innerHTML = `<span class="error">❌ ${e.message}</span>`;
+            }
+        });
+
+        singleCustomBtn.addEventListener('click', async () => {
+            const word = customWordInput.value.trim();
+            if (!word) {
+                statusBar.innerHTML = '<span class="error">⚠️ Введите слово</span>';
+                return;
+            }
+            if (word.includes(' ')) {
+                statusBar.innerHTML = '<span class="error">⚠️ Только одно слово</span>';
+                return;
+            }
+            if (!isRussianNoun(word)) {
+                statusBar.innerHTML = '<span class="error">⚠️ Только русские существительные</span>';
+                return;
+            }
+            resetGame();
+            if (conn) try { conn.close(); } catch(e) {}
+            conn = null;
+            roomInfoDiv.style.display = 'none';
+            statusBar.innerHTML = '🔍 Проверяю существование слова...';
+            try {
+                const pageId = await fetchPageId(word);
+                await setTarget(word, pageId);
+                isHost = false;
+                customWordInput.value = '';
+            } catch (e) {
+                statusBar.innerHTML = `<span class="error">❌ ${e.message}</span>`;
+            }
+        });
+
+        // ---------- МУЛЬТИПЛЕЕР (ИСПРАВЛЕННЫЙ) ----------
+        hostGameBtn.addEventListener('click', () => {
+            resetGame();
+            if (peer) {
+                peer.destroy();
+                peer = null;
+            }
+            
+            debugLog('Создаём новый Peer...');
+            statusBar.innerHTML = '🔄 Создаю комнату...';
+            
+            // Важно: обработчики регистрируем сразу после создания [citation:1]
+            peer = new Peer();
+            
+            peer.on('open', (id) => {
+                debugLog('Peer открыт, ID:', id);
+                roomId = id;
+                roomInfoDiv.style.display = 'block';
+                roomInfoDiv.innerHTML = `✅ Комната создана! ID: <strong>${id}</strong><br>Передайте этот ID другу.`;
+                statusBar.innerHTML = '👑 Вы хост. Загадайте слово (кнопкой "Загадать своё слово" или "Случайная")';
+                isHost = true;
+                
+                // Автоматически предлагаем начать
+                setTimeout(() => {
+                    if (confirm('Хотите начать игру со случайным словом?')) {
+                        singleRandomBtn.click();
+                    }
+                }, 500);
+            });
+            
+            peer.on('connection', (connection) => {
+                debugLog('Новое подключение!');
+                conn = connection;
+                
+                conn.on('open', () => {
+                    debugLog('Соединение с клиентом открыто');
+                    statusBar.innerHTML = '👥 Игрок подключился!';
+                    if (targetWord && targetId) {
+                        conn.send({ type: 'target', targetWord, targetId });
+                        attempts.forEach(att => conn.send({ type: 'attempt', attempt: att }));
+                    }
+                });
+                
+                conn.on('data', handleData);
+                
+                conn.on('error', (err) => {
+                    debugLog('Ошибка соединения:', err);
+                    statusBar.innerHTML = `<span class="error">❌ Ошибка соединения: ${err.type || err}</span>`;
+                });
+                
+                conn.on('close', () => {
+                    debugLog('Соединение закрыто');
+                    statusBar.innerHTML = '👥 Игрок отключился';
+                    conn = null;
+                });
+            });
+            
+            peer.on('error', (err) => {
+                debugLog('Ошибка Peer:', err);
+                let msg = `Ошибка: ${err.type}`;
+                if (err.type === 'Network') {
+                    msg = '❌ Не удалось подключиться к серверу PeerJS. Проверьте интернет.';
+                } else if (err.type === 'UnavailableID') {
+                    msg = '❌ Этот ID уже занят. Попробуйте ещё раз.';
+                }
+                statusBar.innerHTML = `<span class="error">${msg}</span>`;
+                roomInfoDiv.style.display = 'none';
+                isHost = false;
+                peer = null;
+            });
+            
+            peer.on('disconnected', () => {
+                debugLog('Peer отключён от сервера');
+                statusBar.innerHTML = '⚠️ Потеряно соединение с сервером PeerJS';
+            });
+        });
+
+        joinGameBtn.addEventListener('click', () => {
+            const joinId = peerIdInput.value.trim();
+            if (!joinId) {
+                statusBar.innerHTML = '<span class="error">⚠️ Введите ID комнаты</span>';
+                return;
+            }
+            
+            resetGame();
+            if (peer) {
+                peer.destroy();
+                peer = null;
+            }
+            
+            debugLog('Подключаемся к комнате:', joinId);
+            statusBar.innerHTML = '🔄 Подключаюсь...';
+            
+            peer = new Peer();
+            
+            peer.on('open', () => {
+                debugLog('Peer открыт, коннектимся к', joinId);
+                conn = peer.connect(joinId);
+                
+                conn.on('open', () => {
+                    debugLog('Соединение установлено');
+                    roomInfoDiv.style.display = 'block';
+                    roomInfoDiv.innerHTML = `🔗 Подключились к комнате ${joinId}`;
+                    statusBar.innerHTML = 'Ожидаем, пока хост загадает слово...';
+                    isHost = false;
+                });
+                
+                conn.on('data', handleData);
+                
+                conn.on('error', (err) => {
+                    debugLog('Ошибка соединения:', err);
+                    statusBar.innerHTML = `<span class="error">❌ Ошибка: ${err.type || err}</span>`;
+                });
+                
+                conn.on('close', () => {
+                    debugLog('Соединение закрыто');
+                    statusBar.innerHTML = '🔌 Соединение с хостом потеряно';
+                    conn = null;
+                });
+            });
+            
+            peer.on('error', (err) => {
+                debugLog('Ошибка Peer:', err);
+                let msg = `Ошибка: ${err.type}`;
+                if (err.type === 'PeerUnavailable') {
+                    msg = '❌ Комната не найдена. Проверьте ID.';
+                } else if (err.type === 'Network') {
+                    msg = '❌ Не удалось подключиться к серверу PeerJS.';
+                }
+                statusBar.innerHTML = `<span class="error">${msg}</span>`;
+                peer = null;
+            });
+        });
+
+        function handleData(data) {
+            debugLog('Получены данные:', data);
+            if (data.type === 'target') {
+                targetWord = data.targetWord;
+                targetId = data.targetId;
+                attempts = [];
+                renderHistory();
+                gameArea.style.display = 'block';
+                statusBar.innerHTML = `🎯 Цель: «${targetWord}» (ID: ${targetId})`;
+                currentResult.innerHTML = '';
+            } else if (data.type === 'attempt') {
+                if (!attempts.some(a => a.word === data.attempt.word && a.pageId === data.attempt.pageId)) {
+                    attempts.push(data.attempt);
+                    renderHistory();
+                }
+            }
+        }
+
+        // Новая локальная игра
+        newGameBtn.addEventListener('click', () => {
+            if (isHost && conn) {
+                statusBar.innerHTML = '👑 Вы хост. Загадайте новое слово.';
+                targetWord = null;
+                targetId = null;
+                attempts = [];
+                gameArea.style.display = 'none';
+                renderHistory();
+            } else {
+                resetGame();
+                if (conn) try { conn.close(); } catch(e) {}
+                roomInfoDiv.style.display = 'none';
+            }
+        });
+
+        guessInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') guessBtn.click();
+        });
+
+        resetGame();
+    </script>
+</body>
+</html>
